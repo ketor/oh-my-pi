@@ -76,7 +76,6 @@ import { antigravityCliReplayedDigests } from "@oh-my-pi/pi-ai/providers/antigra
 import { transcriptDigest } from "@oh-my-pi/pi-ai/providers/antigravity-cli/reconcile";
 import { replaysNativeResponsesHistory } from "@oh-my-pi/pi-ai/providers/openai-shared";
 import { openAIResponsesReplaysNativeHistory } from "@oh-my-pi/pi-ai/providers/openai-responses-state";
-import { sendsImageInputOnWire } from "@oh-my-pi/pi-ai/providers/vision-guard";
 import { resolvePromptCacheLookback } from "@oh-my-pi/pi-catalog/compat/prompt-cache-lookback";
 import { modelsAreEqual } from "@oh-my-pi/pi-catalog/models";
 import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
@@ -718,7 +717,7 @@ interface ArchiveReader {
 
 function archiveReader(model: Model): ArchiveReader {
 	const excludeThinking = !snapcompact.readerIncludesThinking(model);
-	const readsImages = sendsImageInputOnWire(model);
+	const readsImages = snapcompact.canUseSnapcompact(model);
 	const withoutFrames = !readsImages || snapcompact.readerTakesArchiveText(model);
 	return {
 		excludeThinking,
@@ -1790,7 +1789,7 @@ export class SessionMaintenance {
 					case "snapcompact":
 						return (
 							explicitSnapcompact ||
-							(!customInstructions && !options?.internalGuidance && sendsImageInputOnWire(activeModel))
+							(!customInstructions && !options?.internalGuidance && snapcompact.canUseSnapcompact(activeModel))
 						);
 					case "soft":
 						return true;
@@ -2004,11 +2003,14 @@ export class SessionMaintenance {
 			const snapcompactShapeSetting = cfgSnapcompactShape.get(this.#host.settings);
 			let snapcompactShape: snapcompact.Shape | undefined;
 			const snapcompactIncludeThinking = snapcompact.readerIncludesThinking(this.#model);
-			if (wantsSnapcompact && !sendsImageInputOnWire(this.#model)) {
-				const reason = this.#model.input.includes("image")
-					? `${this.#model.id}'s provider strips image input`
-					: `${this.#model.id} is text-only`;
-				throw snapcompactFailure(`snapcompact needs a vision-capable model (${reason})`);
+			if (wantsSnapcompact && !snapcompact.canUseSnapcompact(this.#model)) {
+				const reason =
+					this.#model.api === "antigravity-acp"
+						? `${this.#model.id}'s antigravity-acp transport re-encodes PNG frames as JPEG`
+						: this.#model.input.includes("image")
+							? `${this.#model.id}'s provider strips image input`
+							: `${this.#model.id} is text-only`;
+				throw snapcompactFailure(`snapcompact needs a compatible vision-capable model (${reason})`);
 			} else if (snapcompactReady) {
 				// The scanned shape belongs to the model it was resolved for; the preflight's font scan
 				// and the yield below both let a model switch land.
@@ -5785,7 +5787,7 @@ export class SessionMaintenance {
 		// Re-rendering frames needs a vision-capable model, same gate as the
 		// snapcompact method.
 		const model = this.#model;
-		if (!model || !sendsImageInputOnWire(model)) return undefined;
+		if (!model || !snapcompact.canUseSnapcompact(model)) return undefined;
 		const staleEntry = getLatestCompactionEntry(branchEntries);
 		if (!staleEntry) return undefined;
 		// Only rescue when the archive is the actual source of the overflow.

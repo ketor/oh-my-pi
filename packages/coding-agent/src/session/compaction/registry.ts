@@ -8,7 +8,7 @@ import {
 	shouldUseProviderNativeCompaction,
 } from "@oh-my-pi/pi-agent-core/compaction";
 import type { Model } from "@oh-my-pi/pi-ai";
-import { sendsImageInputOnWire } from "@oh-my-pi/pi-ai/providers/vision-guard";
+import { canUseSnapcompact } from "@oh-my-pi/snapcompact";
 import type { CompactionSettings } from "../context-settings";
 import type {
 	AutoCompactionReason,
@@ -193,7 +193,7 @@ export function isCompactionMethodUsable(
 		case "remote":
 			return canUseRemoteCompaction(model, resolveMethodSettings(settings, candidate));
 		case "snapcompact":
-			return !excludeMedia && model !== undefined && sendsImageInputOnWire(model);
+			return !excludeMedia && canUseSnapcompact(model);
 		case "handoff":
 			return reason !== "overflow";
 		case "spotlight":
