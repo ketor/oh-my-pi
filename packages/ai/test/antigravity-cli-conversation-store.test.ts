@@ -73,4 +73,40 @@ describe("agy conversation store after agy exits", () => {
 			fork.close();
 		}
 	});
+
+	it("includes uncheckpointed WAL frames from a live writer and truncates post-checkpoint rows on fork", () => {
+		const state = liveStore();
+		state.db.run("PRAGMA wal_autocheckpoint = 0");
+		state.db.run("INSERT INTO steps VALUES (2, 'steps 2')");
+		state.db.run("INSERT INTO gen_metadata VALUES (2, 'gen 2')");
+		state.db.run("INSERT INTO executor_metadata VALUES (2, 'exec 2')");
+
+		const checkpoint = readConversationCheckpoint(state.dir, state.id, digest);
+		expect(checkpoint).toEqual({ steps: 3, generations: 3, executions: 3 });
+
+		// The next turn starts before omp checkpoints; the fork must drop it.
+		state.db.run("INSERT INTO steps VALUES (3, 'steps 3')");
+		const forkId = forkConversation(state.dir, state.id, checkpoint, digest);
+
+		const fork = new Database(conversationStorePath(state.dir, forkId), { readonly: true });
+		try {
+			expect(fork.query("SELECT data FROM steps ORDER BY idx").all()).toEqual([
+				{ data: "steps 0" },
+				{ data: "steps 1" },
+				{ data: "steps 2" },
+			]);
+		} finally {
+			fork.close();
+			state.db.close();
+		}
+	});
+
+	it("rejects a missing store without creating an empty database file", () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agy-store-"));
+		dirs.push(dir);
+		const id = crypto.randomUUID();
+		const file = conversationStorePath(dir, id);
+		expect(() => readConversationCheckpoint(dir, id, digest)).toThrow();
+		expect(fs.existsSync(file)).toBe(false);
+	});
 });

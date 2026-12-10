@@ -1403,6 +1403,8 @@ export interface AntigravityCliPayload {
 	conversationId: string;
 	/** Structural digest of the transcript through this message. */
 	digest: string;
+	/** Structural digest invariant to post-checkpoint tool-result pruning. */
+	prunedDigest?: string;
 	/** Present on the step that ended agy's turn. */
 	checkpoint?: AntigravityCliCheckpoint;
 }
